@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PrijsChecker Emmen</title>
+<style>
+:root{font-family:Arial,sans-serif;color:#17212b;background:#f4f7f8}
+*{box-sizing:border-box}body{margin:0}header{background:#145b49;color:white;padding:28px 20px}
+.wrap{max-width:1050px;margin:auto;padding:0 16px}h1{margin:0 0 8px;font-size:30px}
+header p{margin:0;color:#e0f0eb}.panel{background:white;border:1px solid #dce5e2;border-radius:12px;padding:18px;margin:18px 0;box-shadow:0 2px 8px #102b2010}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.field{flex:1;min-width:170px}
+label{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+input,select,button{font:inherit;border:1px solid #bdcbc6;border-radius:8px;padding:10px;background:white}
+input,select{width:100%}button{background:#145b49;color:white;border:0;font-weight:700;cursor:pointer}
+button.secondary{background:#e8f1ee;color:#145b49}button.danger{background:#a83232}
+button:hover{filter:brightness(.96)}.muted{color:#60716b;font-size:13px}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e6ece9;font-size:14px}
+th{background:#f0f5f3}.tag{display:inline-block;background:#e8f1ee;color:#145b49;border-radius:20px;padding:4px 8px;font-size:12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.card{border:1px solid #e0e8e4;border-radius:9px;padding:12px}.card strong{display:block;margin-bottom:5px}
+.notice{background:#fff8e6;border:1px solid #efdfaa;padding:12px;border-radius:9px;font-size:14px}
+.empty{padding:18px;text-align:center;color:#60716b}
+@media(max-width:600px){h1{font-size:24px}th,td{padding:7px 5px;font-size:12px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>PrijsChecker Emmen</h1><p>Vergelijk zelf ingevoerde prijzen van supermarkten en drogisterijen — online en in de winkel.</p></div></header>
+<main class="wrap">
+<section class="panel">
+<h2>Product zoeken</h2>
+<div class="row">
+<div class="field"><label for="search">Product of merk</label><input id="search" placeholder="Bijvoorbeeld koffie, melk of shampoo"></div>
+<div class="field"><label for="channel">Prijssoort</label><select id="channel"><option value="alle">Fysiek en online</option><option value="Fysiek">Alleen fysieke winkel</option><option value="Online">Alleen online</option></select></div>
+<button id="clearSearch" class="secondary">Wis zoekopdracht</button>
+</div>
+<div id="results"></div>
+</section>
+<section class="panel">
+<h2>Prijs toevoegen</h2>
+<p class="muted">Voer een prijs in die je zelf hebt gecontroleerd. De app haalt nog niet automatisch prijzen op bij winkels.</p>
+<div class="row">
+<div class="field"><label for="product">Productnaam</label><input id="product" placeholder="Bijv. halfvolle melk 1 liter"></div>
+<div class="field"><label for="brand">Merk (optioneel)</label><input id="brand" placeholder="Merk"></div>
+<div class="field"><label for="store">Winkel</label><select id="store"></select></div>
+<div class="field"><label for="kind">Prijssoort</label><select id="kind"><option>Fysiek</option><option>Online</option></select></div>
+<div class="field"><label for="price">Prijs (€)</label><input id="price" type="number" min="0.01" step="0.01" placeholder="0,00"></div>
+<div class="field"><label for="unit">Hoeveelheid / eenheid</label><input id="unit" placeholder="bijv. 1 liter / 500 g"></div>
+<div class="field"><label for="checked">Gecontroleerd op</label><input id="checked" type="date"></div>
+<button id="add">Prijs opslaan</button>
+</div>
+<p id="message" class="muted" aria-live="polite"></p>
+</section>
+<section class="panel">
+<h2>Deelnemende aanbieders</h2>
+<div class="cards" id="stores"></div>
+</section>
+<section class="panel">
+<div class="row" style="justify-content:space-between"><div><h2 style="margin:0">Opgeslagen prijzen</h2><p class="muted">Prijzen worden lokaal in deze browser bewaard.</p></div><button id="export" class="secondary">Download prijslijst (CSV)</button></div>
+<div id="allPrices"></div>
+</section>
+<section class="notice"><strong>Goed om te weten:</strong> dit is de eerste werkende basisversie. Er zijn nog geen actuele winkelprijzen gekoppeld. Online en fysieke prijzen moeten voorlopig handmatig worden ingevoerd. Actuele automatische prijsgegevens vereisen aparte databronnen of afspraken met de aanbieders.</section>
+</main>
+<script>
+const stores = [
+ ["Albert Heijn","Supermarkt"],["Jumbo","Supermarkt"],["Lidl","Supermarkt"],["Aldi","Supermarkt"],["Nettorama","Supermarkt"],["PLUS","Supermarkt"],
+ ["Trekpleister","Drogisterij"],["Kruidvat","Drogisterij"],["Die Grenze","Drogisterij"]
+];
+const key="prijschecker-emmen-prices-v1";
+let prices=[]; try{prices=JSON.parse(localStorage.getItem(key)||"[]")}catch(e){prices=[]}
+const $=id=>document.getElementById(id);
+function save(){localStorage.setItem(key,JSON.stringify(prices));render()}
+function euro(n){return new Intl.NumberFormat("nl-NL",{style:"currency",currency:"EUR"}).format(n)}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function init(){
+ $("store").innerHTML=stores.map(s=>`<option>${s[0]}</option>`).join("");
+ $("stores").innerHTML=stores.map(s=>`<div class="card"><strong>${s[0]}</strong><span class="tag">${s[1]}</span></div>`).join("");
+ $("checked").value=new Date().toISOString().slice(0,10);
+ render();
+}
+function render(){
+ const q=$("search").value.trim().toLowerCase(), ch=$("channel").value;
+ const filtered=prices.filter(p=>(!q||(p.product+" "+p.brand).toLowerCase().includes(q))&&(ch==="alle"||p.kind===ch));
+ if(!filtered.length)$("results").innerHTML='<div class="empty">Geen prijzen gevonden. Voeg hieronder een gecontroleerde prijs toe.</div>';
+ else{
+  const groups={}; filtered.forEach(p=>(groups[p.product]??=[]).push(p));
+  $("results").innerHTML=Object.entries(groups).map(([name,items])=>{
+   const sorted=[...items].sort((a,b)=>a.price-b.price),best=sorted[0];
+   return `<h3>${esc(name)}</h3><p><strong>Laagste ingevoerde prijs: ${euro(best.price)}</strong> bij ${esc(best.store)} <span class="tag">${best.kind}</span></p>`+
+   `<table><thead><tr><th>Winkel</th><th>Soort</th><th>Prijs</th><th>Eenheid</th><th>Controle</th></tr></thead><tbody>`+
+   sorted.map(p=>`<tr><td>${esc(p.store)}</td><td>${p.kind}</td><td>${euro(p.price)}</td><td>${esc(p.unit||"—")}</td><td>${esc(p.checked||"—")}</td></tr>`).join("")+
+   `</tbody></table>`;
+  }).join("");
+ }
+ $("allPrices").innerHTML=prices.length?`<table><thead><tr><th>Product</th><th>Winkel</th><th>Soort</th><th>Prijs</th><th></th></tr></thead><tbody>`+
+ prices.map((p,i)=>`<tr><td>${esc(p.product)} ${p.brand?`(${esc(p.brand)})`:""}</td><td>${esc(p.store)}</td><td>${p.kind}</td><td>${euro(p.price)}</td><td><button class="danger" onclick="removePrice(${i})">Verwijder</button></td></tr>`).join("")+
+ `</tbody></table>`:'<div class="empty">Er zijn nog geen prijzen opgeslagen.</div>';
+}
+function removePrice(i){if(confirm("Deze prijs verwijderen?")){prices.splice(i,1);save()}}
+$("add").addEventListener("click",()=>{
+ const product=$("product").value.trim(), price=Number($("price").value);
+ if(!product||!Number.isFinite(price)||price<=0){$("message").textContent="Vul minimaal een productnaam en een geldige prijs in.";return}
+ prices.push({product,brand:$("brand").value.trim(),store:$("store").value,kind:$("kind").value,price,unit:$("unit").value.trim(),checked:$("checked").value});
+ ["product","brand","price","unit"].forEach(id=>$(id).value="");$("message").textContent="Prijs opgeslagen.";save();
+});
+$("search").addEventListener("input",render);$("channel").addEventListener("change",render);
+$("clearSearch").addEventListener("click",()=>{$("search").value="";$("channel").value="alle";render()});
+$("export").addEventListener("click",()=>{
+ const rows=[["Product","Merk","Winkel","Prijssoort","Prijs EUR","Eenheid","Gecontroleerd op"],...prices.map(p=>[p.product,p.brand,p.store,p.kind,p.price,p.unit,p.checked])];
+ const csv=rows.map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(";")).join("\r\n");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="prijschecker-emmen-prijzen.csv";a.click();URL.revokeObjectURL(a.href);
+});
+init();
+</script>
+</body></html>
